@@ -1,0 +1,1323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>MLDODAQ — Live Market</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0a1712;
+    --panel:#0f251c;
+    --panel-2:#132d22;
+    --line:#204336;
+    --text:#dcf5e8;
+    --muted:#7ba896;
+    --tris:#00e0a0;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{ background:var(--bg); color:var(--text); font-family:'JetBrains Mono', monospace; min-height:100vh; }
+
+  .tape-wrap{ background:#000; border-bottom:1px solid var(--line); overflow:hidden; white-space:nowrap; padding:7px 0; }
+  .tape{ display:inline-block; padding-left:100%; animation:scroll-tape 60s linear infinite; font-size:13px; }
+  .tape span{ margin-right:36px; color:var(--muted); }
+  @keyframes scroll-tape{ 0%{transform:translateX(0);} 100%{transform:translateX(-100%);} }
+
+  header{ padding:26px 20px 10px; max-width:960px; margin:0 auto; }
+  .exchange-name{
+    font-family:'Space Grotesk',sans-serif; font-weight:700;
+    font-size:clamp(26px,6vw,40px); color:#fff; display:flex; align-items:baseline; gap:10px;
+  }
+  .blip{ width:9px;height:9px;border-radius:50%; background:var(--tris); box-shadow:0 0 8px var(--tris);
+    animation:pulse 1.4s ease-in-out infinite; display:inline-block; margin-bottom:5px; }
+  @keyframes pulse{ 0%,100%{opacity:1;} 50%{opacity:.35;} }
+  .subline{ color:var(--muted); font-size:12.5px; margin-top:6px; }
+  .subline b{ color:var(--text); }
+
+  main{ max-width:960px; margin:0 auto; padding:6px 20px 60px; }
+
+  .instructions{
+    background:var(--panel); border:1px solid var(--line); border-radius:6px;
+    padding:12px 16px; font-size:12.5px; color:var(--muted); line-height:1.6; margin:16px 0 20px;
+  }
+  .instructions b{ color:var(--text); }
+
+  .toolbar{ display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:10px;}
+  .toolbar .owner-badge{
+    font-size:11px; letter-spacing:0.5px; color:var(--tris);
+    border:1px solid #1f5c42; background:rgba(0,224,160,0.09);
+    padding:5px 10px; border-radius:20px;
+  }
+  .reset-btn{
+    background:none; border:1px solid var(--line); color:var(--muted);
+    font-family:inherit; font-size:12px; padding:6px 12px; border-radius:5px; cursor:pointer;
+  }
+  .reset-btn:hover{ color:var(--text); border-color:#2f5343; }
+
+  .chart-panel{ background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px 8px 6px; overflow-x:auto; }
+  #chart{ display:block; }
+  .gridline{ stroke:var(--line); stroke-width:1; }
+  .axis-label{ fill:var(--muted); font-size:10px; font-family:'JetBrains Mono',monospace; }
+  .month-label{ fill:var(--muted); font-size:10px; font-family:'JetBrains Mono',monospace; }
+  .year-label{ fill:#4a6b5a; font-size:9px; font-family:'JetBrains Mono',monospace; }
+  .line-path{ fill:none; stroke-width:2.4; }
+  .pt{ cursor:grab; touch-action:none; }
+  .pt:active{ cursor:grabbing; }
+
+  #hover-tooltip{
+    position:fixed; z-index:90; background:var(--panel-2); border:1px solid var(--line);
+    border-radius:6px; padding:8px 10px; font-size:12px; max-width:220px; display:none;
+    pointer-events:none; box-shadow:0 8px 20px rgba(0,0,0,.45); line-height:1.4;
+  }
+  #hover-tooltip .ht-title{ font-weight:700; margin-bottom:3px; }
+  #hover-tooltip .ht-desc{ color:var(--muted); }
+
+  #lock-screen{
+    position:fixed; inset:0; background:var(--bg); z-index:200;
+    display:flex; align-items:center; justify-content:center; padding:20px;
+  }
+  .lock-box{
+    background:var(--panel); border:1px solid var(--line); border-radius:8px;
+    padding:28px 26px; width:100%; max-width:300px; text-align:center;
+  }
+  .lock-title{ font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:22px; color:#fff; margin-bottom:6px; }
+  .lock-sub{ color:var(--muted); font-size:12px; margin-bottom:16px; }
+  .lock-box input{
+    width:100%; background:#0d1a14; border:1px solid var(--line); color:var(--text);
+    font-family:'JetBrains Mono',monospace; font-size:13px; border-radius:5px; padding:9px 10px; margin-bottom:10px;
+  }
+  .lock-box button{
+    width:100%; background:var(--tris); color:#062a1c; border:none; font-family:'Space Grotesk',sans-serif;
+    font-weight:700; font-size:13px; padding:10px; border-radius:5px; cursor:pointer;
+  }
+  .lock-error{ color:#ff4d5e; font-size:11.5px; margin-top:8px; }
+
+  .countdown-badge{
+    display:inline-flex; align-items:center; gap:7px; background:var(--panel); border:1px solid var(--line);
+    border-radius:20px; padding:6px 13px; font-size:12px; color:var(--text); margin:10px 0 4px;
+  }
+  .countdown-badge b{ color:var(--tris); }
+
+  .buy-badge{
+    display:inline-block; margin-top:6px; font-size:10px; font-weight:700; letter-spacing:0.4px;
+    background:rgba(31,219,122,0.12); color:#1fdb7a; border:1px solid rgba(31,219,122,0.4);
+    padding:3px 8px; border-radius:20px;
+  }
+
+  .milestone-marker{ cursor:pointer; }
+
+  .confetti-container{ position:fixed; inset:0; pointer-events:none; z-index:170; overflow:hidden; }
+  .confetti-piece{
+    position:absolute; top:-12px; width:8px; height:14px; opacity:0.95;
+    animation-name: confetti-fall; animation-timing-function: linear; animation-fill-mode: forwards;
+  }
+  @keyframes confetti-fall{
+    0%{ transform: translateY(0) rotate(0deg); opacity:1; }
+    100%{ transform: translateY(110vh) rotate(720deg); opacity:0.75; }
+  }
+
+  #ath-banner{
+    position:fixed; top:16px; left:50%; transform:translateX(-50%);
+    background:var(--tris); color:#062a1c; font-family:'Space Grotesk',sans-serif; font-weight:700;
+    padding:10px 20px; border-radius:30px; z-index:171; box-shadow:0 8px 24px rgba(0,0,0,.4);
+    opacity:0; transition:opacity .35s ease; pointer-events:none; font-size:13px;
+  }
+  #ath-banner.show{ opacity:1; }
+
+  .avatar-modal-bg{
+    position:fixed; inset:0; background:rgba(0,0,0,.75); display:none;
+    align-items:center; justify-content:center; z-index:120; padding:20px;
+  }
+  .avatar-modal-bg.active{ display:flex; }
+  .avatar-modal{
+    background:var(--panel-2); border:1px solid var(--line); border-radius:10px;
+    padding:22px; max-width:320px; width:100%; text-align:center; position:relative;
+  }
+  .avatar-modal img{
+    width:160px; height:160px; border-radius:50%; object-fit:cover; margin-bottom:12px; border:3px solid var(--tris);
+  }
+  .avatar-modal-emoji{ font-size:88px; margin-bottom:10px; }
+  .avatar-modal-name{ font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:16px; color:#fff; margin-bottom:6px; }
+  .avatar-modal-note{ font-size:12.5px; color:var(--muted); line-height:1.5; }
+  .avatar-modal .close-btn{
+    position:absolute; top:10px; right:10px; background:none; border:1px solid var(--line); color:var(--muted);
+    border-radius:5px; width:26px; height:26px; cursor:pointer; font-size:13px;
+  }
+  .avatar-modal .close-btn:hover{ color:var(--text); border-color:#2f5343; }
+
+  .legend{ display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-top:16px; }
+  .leg-card{ background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:11px 13px; cursor:pointer; user-select:none; transition:opacity .15s ease, border-color .15s ease; }
+  .leg-card.off{ opacity:0.35; }
+  .leg-card:hover{ border-color:#2f5343; }
+  .leg-top{ display:flex; align-items:center; gap:7px; }
+  .dot{ width:9px; height:9px; border-radius:50%; flex-shrink:0; }
+  .leg-id{ font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:14px; color:#fff; }
+  .leg-name{ font-size:10.5px; color:var(--muted); margin-top:3px; }
+  .leg-val{ font-size:17px; font-weight:800; margin-top:7px; }
+  .leg-delta{ font-size:11px; margin-top:1px; }
+  .delta-up{ color:#1fdb7a; } .delta-down{ color:#ff4d5e; } .delta-flat{ color:var(--muted); }
+
+  .panels-grid{ display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:24px; }
+  @media (max-width:700px){ .panels-grid{ grid-template-columns:1fr; } }
+
+  .panel-card{ background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:16px; }
+  .panel-title{ font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:14px; color:#fff; display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }
+  .panel-title .right-controls{ display:flex; align-items:center; gap:8px; font-family:'JetBrains Mono',monospace; font-weight:400; }
+  .auto-toggle{ font-size:11px; color:var(--muted); display:flex; align-items:center; gap:5px; cursor:pointer; }
+
+  .field{ margin-bottom:11px; }
+  .field label{ display:block; font-size:11px; color:var(--muted); margin-bottom:5px; }
+  .field select, .field input[type=text]{
+    width:100%; background:#0d1a14; border:1px solid var(--line); color:var(--text);
+    font-family:'JetBrains Mono',monospace; font-size:12.5px; border-radius:5px; padding:8px 9px;
+  }
+  .impact-row{ display:flex; align-items:center; gap:10px; }
+  .impact-row input[type=range]{ flex:1; }
+  #am-impact-val{ font-weight:700; min-width:34px; text-align:right; }
+  .submit-btn{
+    width:100%; background:var(--tris); color:#062a1c; border:none; font-family:'Space Grotesk',sans-serif;
+    font-weight:700; font-size:13px; padding:10px; border-radius:5px; cursor:pointer; margin-top:4px;
+  }
+  .submit-btn:hover{ filter:brightness(1.08); }
+  .run-btn{ background:none; border:1px solid var(--line); color:var(--muted); font-family:inherit; font-size:11px; padding:5px 10px; border-radius:5px; cursor:pointer; }
+  .run-btn:hover{ color:var(--text); border-color:#2f5343; }
+
+  .feed-list{ list-style:none; margin:0; padding:0; max-height:290px; overflow-y:auto; display:flex; flex-direction:column; gap:9px; }
+  .feed-list::-webkit-scrollbar{ width:6px; }
+  .feed-list::-webkit-scrollbar-thumb{ background:var(--line); border-radius:3px; }
+  .feed-item{ display:flex; gap:9px; align-items:flex-start; font-size:12px; line-height:1.45; border-left:2px solid var(--line); padding-left:9px; }
+  .feed-icon{ flex-shrink:0; }
+  .feed-meta{ color:var(--muted); font-size:10.5px; margin-bottom:2px; }
+  .feed-meta b{ font-weight:700; }
+  .feed-empty{ color:var(--muted); font-size:12px; }
+
+  footer{ max-width:960px; margin:0 auto; padding:0 20px 50px; color:var(--muted); font-size:11px; line-height:1.6; border-top:1px solid var(--line); padding-top:14px; margin-top:30px; }
+
+  #note-editor{ position:fixed; z-index:80; background:var(--panel-2); border:1px solid var(--line); border-radius:7px; padding:12px; width:240px; display:none; box-shadow:0 12px 30px rgba(0,0,0,0.5); }
+  #note-editor .ne-head{ font-size:11px; color:var(--muted); margin-bottom:6px; }
+  #note-editor textarea{ width:100%; height:60px; background:#0d1a14; border:1px solid var(--line); color:var(--text); font-family:'JetBrains Mono',monospace; font-size:12px; border-radius:4px; padding:7px; resize:none; }
+  #note-editor .ne-actions{ display:flex; justify-content:flex-end; gap:6px; margin-top:8px; }
+  #note-editor button{ font-family:inherit; font-size:11px; padding:5px 10px; border-radius:4px; cursor:pointer; border:1px solid var(--line); background:none; color:var(--muted); }
+  #note-editor button.save{ color:#062a1c; background:var(--tris); border-color:var(--tris); font-weight:700;}
+  #note-editor button:hover{ color:var(--text); }
+  #note-editor button.save:hover{ color:#062a1c; }
+</style>
+</head>
+<body>
+
+  <div id="lock-screen">
+    <div class="lock-box">
+      <div class="lock-title">🔒 MLDODAQ</div>
+      <div class="lock-sub">Enter the password to access the exchange.</div>
+      <input type="password" id="lock-input" placeholder="Password" autocomplete="off">
+      <button id="lock-submit">Enter</button>
+      <div class="lock-error" id="lock-error" style="display:none;">Incorrect password.</div>
+    </div>
+  </div>
+
+  <div id="hover-tooltip"></div>
+  <div id="ath-banner"></div>
+
+  <div class="avatar-modal-bg" id="avatar-modal-bg">
+    <div class="avatar-modal">
+      <button class="close-btn" id="avatar-modal-close">✕</button>
+      <div id="avatar-modal-photo"></div>
+      <div class="avatar-modal-name" id="avatar-modal-name"></div>
+      <div class="avatar-modal-note" id="avatar-modal-note"></div>
+    </div>
+  </div>
+
+  <div class="avatar-modal-bg" id="worm-modal-bg">
+    <div class="avatar-modal">
+      <button class="close-btn" id="worm-modal-close">✕</button>
+      <div class="avatar-modal-emoji">🐛</div>
+      <div class="avatar-modal-name">Found it.</div>
+      <div class="avatar-modal-note">I'll still love you as a worm.</div>
+    </div>
+  </div>
+
+  <div class="tape-wrap"><div class="tape" id="tape"></div></div>
+
+  <header>
+    <div class="exchange-name"><span class="blip"></span>MLDODAQ</div>
+    <div class="subline" id="subline">Composite Index of My Linh Do's Heart</div>
+    <div class="countdown-badge" id="countdown-badge"></div>
+  </header>
+
+  <main>
+    <div class="instructions">
+      <b>You're the exchange owner.</b> Drag any point to adjust it directly, hover a point to read its
+      description, or double-click a point to add/edit one. Use <b>Add a Moment</b> to log what happened and
+      let it move the chart. A new column appears automatically the first time this page is opened in a new
+      month, and the <b>Newsroom</b> auto-writes a headline for that month for SGA, Bad Bunny, and Michael B.
+      Jordan. CAPY stays flat at 75 forever. TRIS only moves when a moment is added.
+      <br><br>
+      Everything is saved in this browser, on this device — it won't sync automatically if opened elsewhere.
+    </div>
+
+    <div class="toolbar">
+      <span class="owner-badge">● OWNER MODE — full trading control</span>
+      <button class="reset-btn" id="sound-toggle">🔊 Sound</button>
+      <button class="reset-btn" id="reset-btn">↺ reset saved data</button>
+    </div>
+
+    <div class="chart-panel">
+      <svg id="chart" xmlns="http://www.w3.org/2000/svg"></svg>
+    </div>
+
+    <div class="legend" id="legend"></div>
+
+    <div class="panels-grid">
+      <div class="panel-card">
+        <div class="panel-title">➕ Add a Moment</div>
+        <div class="field">
+          <label>Who</label>
+          <select id="am-ticker"></select>
+        </div>
+        <div class="field">
+          <label>When</label>
+          <select id="am-month"></select>
+        </div>
+        <div class="field">
+          <label>What happened</label>
+          <input type="text" id="am-desc" maxlength="90" placeholder="e.g. forgot our plans, or: showed up with flowers">
+        </div>
+        <div class="field">
+          <label>Impact on stock</label>
+          <div class="impact-row">
+            <input type="range" id="am-impact" min="-30" max="30" value="-10">
+            <span id="am-impact-val">-10</span>
+          </div>
+        </div>
+        <button class="submit-btn" id="am-submit">Add to the record</button>
+      </div>
+
+      <div class="panel-card">
+        <div class="panel-title">
+          📰 Newsroom
+          <span class="right-controls">
+            <label class="auto-toggle"><input type="checkbox" id="news-auto"> auto</label>
+            <button class="run-btn" id="news-run">run full cycle</button>
+          </span>
+        </div>
+        <ul class="feed-list" id="feed-list"><li class="feed-empty">No headlines yet.</li></ul>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    MLDODAQ is not a real exchange. All values are adjustable, fabricated, and completely at the discretion
+    of the owner. The Newsroom generates random made-up headlines locally in your browser — it has no internet
+    connection and does not track anyone's real popularity. Data is stored only in this browser's local storage;
+    clearing site data or opening this page on a different device starts a fresh copy. TRIS remains
+    non-transferable no matter what the headlines say.
+  </footer>
+
+  <div id="note-editor">
+    <div class="ne-head" id="ne-head">Note</div>
+    <textarea id="ne-text" maxlength="140" placeholder="What happened here?"></textarea>
+    <div class="ne-actions">
+      <button id="ne-delete">delete</button>
+      <button id="ne-cancel">cancel</button>
+      <button class="save" id="ne-save">save</button>
+    </div>
+  </div>
+
+<script>
+/* ================= access lock ================= */
+// Client-side only — this is a fun gate for a personal site, not real security.
+// Anyone who views the page source can find the password, so don't rely on this
+// to protect anything actually sensitive.
+const LOCK_PASSWORD = 'Steve';
+const LOCK_KEY = 'mldodaq_unlocked_v1';
+const lockScreen = document.getElementById('lock-screen');
+const lockInput = document.getElementById('lock-input');
+const lockError = document.getElementById('lock-error');
+
+function tryUnlock(){
+  if(lockInput.value === LOCK_PASSWORD){
+    lockScreen.style.display = 'none';
+    try{ localStorage.setItem(LOCK_KEY, '1'); }catch(e){}
+  } else {
+    lockError.style.display = 'block';
+    lockInput.value = '';
+    lockInput.focus();
+  }
+}
+document.getElementById('lock-submit').addEventListener('click', tryUnlock);
+lockInput.addEventListener('keydown', e=>{ if(e.key === 'Enter') tryUnlock(); });
+try{
+  if(localStorage.getItem(LOCK_KEY) === '1'){ lockScreen.style.display = 'none'; }
+}catch(e){}
+
+/* ================= date / timeline helpers ================= */
+const MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const START_YEAR = 2025, START_MONTH = 11; // November 2025
+
+function parseKey(key){ const [y,m] = key.split('-').map(Number); return {y,m}; }
+function shortMonthForKey(key){ return MONTH_NAMES[parseKey(key).m-1]; }
+function labelForKey(key){ const {y,m} = parseKey(key); return `${MONTH_NAMES[m-1]} ${y}`; }
+function isJanuary(key){ return parseKey(key).m === 1; }
+
+function generateMonthKeys(){
+  const keys = [];
+  let y = START_YEAR, m = START_MONTH;
+  const now = new Date();
+  const endY = now.getFullYear(), endM = now.getMonth() + 1;
+  while(y < endY || (y === endY && m <= endM)){
+    keys.push(`${y}-${String(m).padStart(2,'0')}`);
+    m++; if(m > 12){ m = 1; y++; }
+  }
+  return keys;
+}
+function clampValue(v){ return Math.max(0, v); } // no ceiling — stocks can climb as high as events push them
+
+/* ================= static config ================= */
+const META = {
+  TRIS: { name:'Tristan Holdings, Inc.', hex:'#00e0a0' },
+  SGA:  { name:'Shai Gilgeous-Alexander', hex:'#4da3ff' },
+  BUNY: { name:'Bad Bunny', hex:'#ff7847' },
+  MBJ:  { name:'Michael B. Jordan', hex:'#22d3c5' },
+  CAPY: { name:'Capybara (w/ Green Turtle Backpack)', hex:'#c99a5b' },
+};
+const order = ['TRIS','SGA','BUNY','MBJ','CAPY'];
+const celebOrder = ['SGA','BUNY','MBJ']; // CAPY stays flat, excluded from the newsroom
+
+// Avatars shown at the end of each line. Real photos of public figures aren't used here —
+// only your own uploaded photo, plus simple emoji-style icons for everyone else.
+const AVATARS = {
+  TRIS: { type:'image', src:'data:image/jpeg;base64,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' },
+  SGA:  { type:'emoji', char:'🏀' },
+  BUNY: { type:'emoji', char:'🎤' },
+  MBJ:  { type:'emoji', char:'🎬' },
+  CAPY: { type:'emoji', char:'🦫' },
+};
+
+// Real-life dates to mark on the timeline. "date" must fall on or after Nov 2025.
+// Edit freely — add, remove, or change the label for any real moment you want flagged.
+const MILESTONES = [
+  { date: '2025-11-01', label: 'First official month together' },
+  // { date: '2026-02-14', label: 'First Valentine\'s Day' },
+];
+
+// Used for the anniversary countdown badge. Replace with your actual start date (YYYY-MM-DD).
+const RELATIONSHIP_START = '2025-11-01';
+
+// Hidden easter egg: double-clicking TRIS's February 2026 point reveals a worm.
+const WORM_EGG_MONTH = '2026-02';
+let wormRevealed = false;
+try{ wormRevealed = localStorage.getItem('mldodaq_worm_found_v1') === '1'; }catch(e){}
+function revealWormEgg(){
+  if(wormRevealed) return;
+  wormRevealed = true;
+  try{ localStorage.setItem('mldodaq_worm_found_v1', '1'); }catch(e){}
+}
+function showWormPopup(){
+  document.getElementById('worm-modal-bg').classList.add('active');
+}
+
+// Story seed authored by the user (spreadsheet), Nov 2025 – Feb 2027.
+// Real months beyond "today" stay hidden until the timeline actually reaches them.
+const DEFAULT_SEED = {
+  TRIS: [82,85,88,90,92,94,96,95,90,62,80,80,80,80,80,80],
+  SGA:  [70,75,78,80,82,85,95,88,65,60,70,75,78,80,82,85],
+  BUNY: [70,75,80,98,90,88,95,85,70,65,60,75,85,92,88,90],
+  MBJ:  [75,70,85,88,90,85,80,60,65,70,75,78,82,85,88,90],
+  CAPY: [75,75,75,75,75,75,75,75,75,75,75,75,75,75,75,75],
+};
+
+const DEFAULT_SEED_NOTES = {
+  TRIS: {
+    0:"First official month together", 1:"Steady relationship", 2:"Steady relationship",
+    3:"Steady relationship", 4:"Steady relationship", 5:"Steady relationship",
+    6:"Steady relationship", 7:"Steady relationship", 8:"Steady relationship",
+    9:"something happened here — click to edit", 10:"Steady relationship", 11:"Steady relationship",
+    12:"Steady relationship", 13:"Steady relationship", 14:"Steady relationship", 15:"Steady relationship"
+  },
+  SGA: {
+    0:"Strong start to NBA season, MVP conversation", 1:"Drops new Converse signature shoe",
+    2:"Named NBA All-Star Starter", 3:"All-Star Weekend fashion goes viral",
+    4:"Clutch game-winners pushing OKC to 1st seed", 5:"Dominates First Round of Playoffs",
+    6:"SGA playing in WCF finals, massive hype", 7:"Great season ends, enters offseason",
+    8:"Away from media, enjoying vacation", 9:"Quiet PR month, low visibility",
+    10:"Training camp begins, media day drip", 11:"NBA season opener, back in the spotlight",
+    12:"Early MVP ladder watch", 13:"Christmas Day game performance",
+    14:"Mid-season dominance", 15:"Another All-Star appearance"
+  },
+  BUNY: {
+    0:"Teasing new music on Instagram", 1:"Releases hit holiday single",
+    2:"Announces massive stadium tour", 3:"Epic Super Bowl halftime performance",
+    4:"Tour kicks off to sold-out crowds", 5:"Headlines Coachella (again)",
+    6:"Stuns at the Met Gala red carpet", 7:"Releases summer anthem of the year",
+    8:"Takes a break from social media", 9:"Bad PR from a paparazzi altercation",
+    10:"Laying low, media silence", 11:"Spotted at MLB playoffs, rumors swirl",
+    12:"Surprise album drop announcement", 13:"New album breaks streaming records",
+    14:"Dominates Latin Grammy nominations", 15:"Wins big at the Grammy Awards"
+  },
+  MBJ: {
+    0:"Spotted at GQ Men of the Year party", 1:"Quiet holiday season, limited press",
+    2:"Sinners press tour begins, looking sharp", 3:"Attends Oscars, presents Best Picture",
+    4:"Announces he is directing Creed IV", 5:"Calvin Klein underwear ad campaign drops",
+    6:"Starts filming new blockbuster action movie", 7:"Paparazzi spots him with a new girlfriend (points deducted)",
+    8:"Still dating rumors, girlfriend goes official on IG", 9:"Focusing on directing, minimal PR",
+    10:"Teaser poster for Creed IV releases", 11:"Attends Lakers season opener courtside",
+    12:"People Magazine Sexiest Man Alive runner-up", 13:"Wraps filming on major project",
+    14:"Promoting new action movie release", 15:"Box office success, strong press run"
+  },
+  CAPY: Object.fromEntries(Array.from({length:16}, (_,i)=>[i, "Always 75"]))
+};
+
+// Each celebrity has its own popularity model instead of generic random noise:
+// SGA tracks the NBA calendar, BUNY runs on an album/tour release cycle,
+// MBJ moves on movie release + awards-season windows. CAPY is exempt entirely.
+const newsBank = {
+  SGA: {
+    season: [
+      "SGA climbs as regular season play picks up steam",
+      "Shares rise on a string of efficient scoring nights",
+      "Analysts note steady season-long build in engagement"
+    ],
+    playoffs: [
+      "SGA spikes on a career night deep in the playoff push",
+      "Shares surge as the postseason run draws new attention",
+      "Highlight reel from a big playoff game goes viral"
+    ],
+    offseason: [
+      "SGA cools off in the offseason — no games, less buzz",
+      "Shares drift down with no season action to point to",
+      "Quiet stretch for SGA while the league is on break"
+    ]
+  },
+  BUNY: {
+    spike: [
+      "BUNY spikes hard on a surprise album or tour announcement",
+      "Shares jump as a new single dominates every playlist",
+      "Massive buzz week — analysts call it 'unsustainable but real'"
+    ],
+    cooldown: [
+      "BUNY cools off as the last release cycle's buzz fades",
+      "Shares pull back now that the tour headlines have quieted",
+      "Volatility drops as things settle after the last spike"
+    ],
+    normal: [
+      "BUNY holds roughly steady between release cycles",
+      "Minor movement — traders cite 'the accent, honestly'",
+      "Shares tick sideways with no major news this month"
+    ]
+  },
+  MBJ: {
+    bump: [
+      "MBJ rises heading into a major release/awards-season window",
+      "Shares bump on a new trailer or red-carpet appearance",
+      "Brand strength ticks up during a high-visibility stretch"
+    ],
+    quiet: [
+      "MBJ holds flat — no releases or press cycles this month",
+      "Long-term position, largely unchanged again",
+      "Quiet month, steady brand-loyalty support only"
+    ]
+  }
+};
+
+/* deterministic "quant" randomness so the same month always produces the same
+   calculated result once generated, rather than re-rolling every visit */
+function hashStr(s){
+  let h = 2166136261;
+  for(let i=0;i<s.length;i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+function mulberry32(seed){
+  return function(){
+    seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function seededRand(str){ return mulberry32(hashStr(str))(); }
+function monthsSinceStart(monthKey){
+  const {y,m} = parseKey(monthKey);
+  return (y - START_YEAR) * 12 + (m - START_MONTH);
+}
+
+function getModeInfo(key, monthKey){
+  const { m } = parseKey(monthKey);
+  const idx = monthsSinceStart(monthKey);
+
+  if(key === 'SGA'){
+    if(m >= 3 && m <= 6) return { mode:'playoffs', range:[6, 12] };
+    if(m >= 7 && m <= 9) return { mode:'offseason', range:[-7, -2] };
+    return { mode:'season', range:[2, 7] };
+  }
+  if(key === 'BUNY'){
+    const cyc = idx % 4;
+    if(cyc === 0) return { mode:'spike', range:[14, 23] };
+    if(cyc === 1) return { mode:'cooldown', range:[-9, -3] };
+    return { mode:'normal', range:[-2, 4] };
+  }
+  if(key === 'MBJ'){
+    if((m >= 6 && m <= 8) || m === 12 || m === 1 || m === 2) return { mode:'bump', range:[3, 8] };
+    return { mode:'quiet', range:[-2, 2] };
+  }
+}
+
+function pickHeadline(key, monthKey, mode, salt){
+  const bank = newsBank[key][mode];
+  return bank[Math.floor(seededRand(key + monthKey + 'headline' + (salt || '')) * bank.length)];
+}
+
+// the actual "popularity index" calculation for a celebrity in a given month
+function computeIndexMove(key, monthKey, saltForVariety){
+  const { mode, range } = getModeInfo(key, monthKey);
+  const r = seededRand(key + monthKey + (saltForVariety || ''));
+  const impact = Math.round((range[0] + r * (range[1] - range[0])) * 10) / 10;
+  const text = pickHeadline(key, monthKey, mode, saltForVariety);
+  return { impact, text };
+}
+
+// prefer the user's authored description as the "headline" for a month if one exists,
+// otherwise fall back to the computed newsroom engine
+function celebFeedEntryForMonth(key, monthKey, idx, prevVal, curVal, salt){
+  const delta = Math.round((curVal - prevVal) * 10) / 10;
+  const authored = DEFAULT_SEED_NOTES[key] && DEFAULT_SEED_NOTES[key][idx];
+  if(authored !== undefined){
+    return { ticker:key, type:'news', text: authored, impact: delta, monthKey };
+  }
+  const { mode } = getModeInfo(key, monthKey);
+  const text = pickHeadline(key, monthKey, mode, salt);
+  return { ticker:key, type:'news', text, impact: delta, monthKey };
+}
+
+const STORAGE_KEY = 'crushdaq_state_v4';
+
+/* ================= load + extend persisted state ================= */
+function loadState(){
+  const mk = generateMonthKeys();
+  let saved = null;
+  try{ const raw = localStorage.getItem(STORAGE_KEY); if(raw) saved = JSON.parse(raw); }catch(e){}
+
+  let monthKeys, tState, fState;
+  if(saved && Array.isArray(saved.monthKeys) && saved.monthKeys.length && saved.tickers){
+    monthKeys = saved.monthKeys.slice();
+    tState = saved.tickers;
+    fState = saved.feed || [];
+  } else {
+    monthKeys = mk.slice(0, Math.min(mk.length, DEFAULT_SEED.TRIS.length));
+    tState = {};
+    order.forEach(key=>{
+      const notes = {};
+      for(let i = 0; i < monthKeys.length; i++){
+        if(DEFAULT_SEED_NOTES[key] && DEFAULT_SEED_NOTES[key][i] !== undefined){
+          notes[i] = DEFAULT_SEED_NOTES[key][i];
+        }
+      }
+      tState[key] = { data: DEFAULT_SEED[key].slice(0, monthKeys.length), notes };
+    });
+    fState = [];
+
+    // backfill the newsroom feed for every past month so the preset story has headlines behind it
+    for(let i = 1; i < monthKeys.length; i++){
+      const mk2 = monthKeys[i];
+      celebOrder.forEach(key=>{
+        const entry = celebFeedEntryForMonth(key, mk2, i, DEFAULT_SEED[key][i-1], DEFAULT_SEED[key][i], 'backfill');
+        fState.unshift(entry);
+      });
+    }
+  }
+
+  // extend the timeline for any real months that have arrived since the last visit
+  while(monthKeys.length < mk.length){
+    const idx = monthKeys.length;
+    const newKey = mk[idx];
+    order.forEach(key=>{
+      const prevVal = tState[key].data.length ? tState[key].data[tState[key].data.length - 1] : undefined;
+      let val;
+      if(key === 'CAPY'){
+        val = 75;
+      } else if(idx < DEFAULT_SEED[key].length){
+        val = DEFAULT_SEED[key][idx];
+        if(celebOrder.includes(key)){
+          fState.unshift(celebFeedEntryForMonth(key, newKey, idx, prevVal, val));
+        }
+      } else {
+        if(key === 'TRIS'){
+          val = prevVal; // only moments move TRIS
+        } else {
+          const { impact, text } = computeIndexMove(key, newKey);
+          val = clampValue(prevVal + impact);
+          fState.unshift({ ticker:key, type:'news', text, impact, monthKey:newKey });
+        }
+      }
+      if(DEFAULT_SEED_NOTES[key] && DEFAULT_SEED_NOTES[key][idx] !== undefined){
+        tState[key].notes[idx] = DEFAULT_SEED_NOTES[key][idx];
+      }
+      tState[key].data.push(val);
+    });
+    monthKeys.push(newKey);
+  }
+
+  if(fState.length > 60) fState = fState.slice(0, 60);
+  return { monthKeys, tState, fState };
+}
+
+const loaded = loadState();
+let monthKeys = loaded.monthKeys;
+const tickers = {};
+order.forEach(key=>{ tickers[key] = { ...META[key], data: loaded.tState[key].data, notes: loaded.tState[key].notes }; });
+const feed = loaded.fState;
+
+function saveState(){
+  try{
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      monthKeys,
+      tickers: Object.fromEntries(order.map(k => [k, { data: tickers[k].data, notes: tickers[k].notes }])),
+      feed
+    }));
+  }catch(e){ /* storage unavailable — app still works, just won't persist */ }
+}
+saveState(); // persist any months that were just auto-extended on this load
+
+const visible = Object.fromEntries(order.map(k=>[k,true]));
+
+document.getElementById('subline').innerHTML =
+  `Composite Index of My Linh Do's Heart · <b>${labelForKey(monthKeys[0])} – ${labelForKey(monthKeys[monthKeys.length-1])}</b>`;
+
+/* ================= feed ================= */
+function pushFeed(entry){
+  feed.unshift(entry);
+  if(feed.length > 60) feed.length = 60;
+  renderFeed();
+}
+function renderFeed(){
+  const el = document.getElementById('feed-list');
+  if(feed.length === 0){ el.innerHTML = '<li class="feed-empty">No headlines yet.</li>'; return; }
+  el.innerHTML = feed.map(f=>{
+    const t = tickers[f.ticker];
+    const icon = f.type === 'moment' ? '🚩' : f.type === 'live' ? '🌐' : '📰';
+    const sign = f.impact > 0 ? '▲' : f.impact < 0 ? '▼' : '—';
+    const color = f.impact > 0 ? '#1fdb7a' : f.impact < 0 ? '#ff4d5e' : 'var(--muted)';
+    return `<li class="feed-item" style="border-color:${t.hex}">
+      <span class="feed-icon">${icon}</span>
+      <div>
+        <div class="feed-meta"><b style="color:${t.hex}">${f.ticker}</b> · ${labelForKey(f.monthKey)} ·
+          <span style="color:${color}">${sign} ${Math.abs(f.impact).toFixed(1)}</span></div>
+        ${f.text}
+      </div>
+    </li>`;
+  }).join('');
+}
+
+/* ================= chart layout ================= */
+const svgNS = 'http://www.w3.org/2000/svg';
+const svg = document.getElementById('chart');
+const padL = 44, padR = 46, padT = 30, padB = 34;
+const AVATAR_SIZE = 34;
+const PER_MONTH = 60; // px per month column, spreads out to fill the panel width automatically
+const isCoarsePointer = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+const POINT_R_TRIS = isCoarsePointer ? 8 : 5.5;
+const POINT_R_OTHER = isCoarsePointer ? 7 : 4.5;
+
+function getContainerWidth(){
+  const panel = svg.parentElement;
+  if(!panel) return 700;
+  const cs = getComputedStyle(panel);
+  const padX = parseFloat(cs.paddingLeft || 0) + parseFloat(cs.paddingRight || 0);
+  return Math.max(300, panel.clientWidth - padX);
+}
+
+function chartDims(){
+  const n = monthKeys.length;
+  const containerWidth = getContainerWidth();
+  const fillSpacing = n > 1 ? (containerWidth - padL - padR) / (n - 1) : 0;
+  const usedPerMonth = Math.max(PER_MONTH, fillSpacing);
+  const W = Math.max(containerWidth, padL + padR + (n-1) * usedPerMonth);
+  const H = 380;
+  return { W, H, n };
+}
+
+// Y-axis always auto-fits to whatever the visible stocks actually span, with a
+// little padding — no ceiling, no manual zoom, just a clean readable chart.
+function getYRange(){
+  let vals = [];
+  order.forEach(key=>{ if(visible[key]) vals.push(...tickers[key].data); });
+  if(vals.length === 0) return { min:0, max:100 };
+
+  let min = Math.min(...vals), max = Math.max(...vals);
+  if(min === max){ min -= 10; max += 10; }
+  const pad = (max - min) * 0.15;
+  min = Math.max(0, min - pad);
+  max = max + pad;
+  if(max - min < 5){ min = Math.max(0, min - 5); max = max + 5; }
+  return { min, max };
+}
+
+function xPos(i){ const {W} = chartDims(); const chartW = W - padL - padR; const n = monthKeys.length;
+  return n<=1 ? padL : padL + (i/(n-1))*chartW; }
+function yPos(v){
+  const {H} = chartDims(); const chartH = H - padT - padB;
+  const { min, max } = getYRange();
+  return padT + (1 - (v - min)/(max - min)) * chartH;
+}
+function valueFromY(y){
+  const {H} = chartDims(); const chartH = H - padT - padB;
+  const { min, max } = getYRange();
+  const v = min + (1 - (y-padT)/chartH) * (max - min);
+  return Math.max(0, Math.round(v*10)/10); // floor at 0, no ceiling
+}
+
+const els = {};
+
+function buildChart(){
+  Object.keys(els).forEach(k => delete els[k]);
+  const {W, H} = chartDims();
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.setAttribute('width', W);
+  svg.setAttribute('height', H);
+  svg.innerHTML = '';
+
+  const { min: yMin, max: yMax } = getYRange();
+  for(let s = 0; s <= 4; s++){
+    const v = yMin + (yMax - yMin) * (s / 4);
+    const y = yPos(v);
+    const line = document.createElementNS(svgNS,'line');
+    line.setAttribute('x1', padL); line.setAttribute('x2', W-padR);
+    line.setAttribute('y1', y); line.setAttribute('y2', y);
+    line.setAttribute('class','gridline');
+    svg.appendChild(line);
+    const label = document.createElementNS(svgNS,'text');
+    label.setAttribute('x', padL-8); label.setAttribute('y', y+3);
+    label.setAttribute('text-anchor','end'); label.setAttribute('class','axis-label');
+    label.textContent = Math.round(v);
+    svg.appendChild(label);
+  }
+
+  monthKeys.forEach((key,i)=>{
+    const x = xPos(i);
+    const label = document.createElementNS(svgNS,'text');
+    label.setAttribute('x', x); label.setAttribute('y', H-padB+16);
+    label.setAttribute('text-anchor','middle'); label.setAttribute('class','month-label');
+    label.textContent = shortMonthForKey(key);
+    svg.appendChild(label);
+    if(isJanuary(key) || i === 0){
+      const yl = document.createElementNS(svgNS,'text');
+      yl.setAttribute('x', x); yl.setAttribute('y', H-padB+27);
+      yl.setAttribute('text-anchor','middle'); yl.setAttribute('class','year-label');
+      yl.textContent = parseKey(key).y;
+      svg.appendChild(yl);
+    }
+  });
+
+  // milestone markers — real dates from your life, shown as stars above the chart
+  MILESTONES.forEach(m=>{
+    const mk = monthKeyFromDateStr(m.date);
+    const idx = monthKeys.indexOf(mk);
+    if(idx === -1) return;
+    const star = document.createElementNS(svgNS,'text');
+    star.setAttribute('x', xPos(idx)); star.setAttribute('y', padT - 8);
+    star.setAttribute('text-anchor','middle'); star.setAttribute('class','milestone-marker');
+    star.setAttribute('font-size', 13);
+    star.textContent = '⭐';
+    star.addEventListener('mouseenter', ()=> showMilestoneTooltip(m, star));
+    star.addEventListener('mouseleave', hideHoverTooltip);
+    star.addEventListener('pointerdown', e=>{ e.stopPropagation(); showMilestoneTooltip(m, star); });
+    svg.appendChild(star);
+  });
+
+  const defs = document.createElementNS(svgNS,'defs');
+  svg.appendChild(defs);
+
+  order.forEach(key=>{
+    const t = tickers[key];
+    const group = document.createElementNS(svgNS,'g');
+    group.setAttribute('data-ticker', key);
+    if(!visible[key]) group.setAttribute('opacity','0.08');
+
+    const path = document.createElementNS(svgNS,'polyline');
+    path.setAttribute('class','line-path');
+    path.setAttribute('stroke', t.hex);
+    group.appendChild(path);
+
+    const points = [];
+    t.data.forEach((v,i)=>{
+      const c = document.createElementNS(svgNS,'circle');
+      c.setAttribute('r', key==='TRIS' ? POINT_R_TRIS : POINT_R_OTHER);
+      c.setAttribute('fill', t.hex);
+      c.setAttribute('class','pt');
+      c.setAttribute('data-ticker', key);
+      c.setAttribute('data-index', i);
+      c.addEventListener('mouseenter', ()=> showHoverTooltip(key, i, c));
+      c.addEventListener('mouseleave', hideHoverTooltip);
+      group.appendChild(c);
+      points.push(c);
+
+      if(key === 'TRIS' && monthKeys[i] === WORM_EGG_MONTH && wormRevealed){
+        const worm = document.createElementNS(svgNS,'text');
+        worm.setAttribute('text-anchor','middle');
+        worm.setAttribute('font-size', 15);
+        worm.style.pointerEvents = 'none';
+        worm.textContent = '🐛';
+        group.appendChild(worm);
+        els['__worm_' + i] = worm; // stashed for redrawTicker to position
+      }
+    });
+
+    // avatar badge at the end of the line — wrapped in its own clickable group
+    const av = AVATARS[key];
+    let avatarRing, avatarImg, avatarText, avatarClipCircle;
+    const r = AVATAR_SIZE / 2;
+    const avatarGroup = document.createElementNS(svgNS,'g');
+    avatarGroup.style.cursor = 'pointer';
+
+    avatarRing = document.createElementNS(svgNS,'circle');
+    avatarRing.setAttribute('r', r);
+    avatarRing.setAttribute('fill', av.type === 'emoji' ? '#0d1a14' : 'none');
+    avatarRing.setAttribute('stroke', t.hex);
+    avatarRing.setAttribute('stroke-width', 2);
+    avatarGroup.appendChild(avatarRing);
+
+    if(av.type === 'image'){
+      const clipId = `clip-${key}`;
+      const clipPath = document.createElementNS(svgNS,'clipPath');
+      clipPath.setAttribute('id', clipId);
+      avatarClipCircle = document.createElementNS(svgNS,'circle');
+      avatarClipCircle.setAttribute('r', r);
+      clipPath.appendChild(avatarClipCircle);
+      defs.appendChild(clipPath);
+
+      avatarImg = document.createElementNS(svgNS,'image');
+      avatarImg.setAttributeNS('http://www.w3.org/1999/xlink','href', av.src);
+      avatarImg.setAttribute('href', av.src);
+      avatarImg.setAttribute('width', AVATAR_SIZE);
+      avatarImg.setAttribute('height', AVATAR_SIZE);
+      avatarImg.setAttribute('clip-path', `url(#${clipId})`);
+      avatarImg.setAttribute('preserveAspectRatio', 'xMidYMid slice');
+      avatarGroup.appendChild(avatarImg);
+    } else {
+      avatarText = document.createElementNS(svgNS,'text');
+      avatarText.setAttribute('text-anchor','middle');
+      avatarText.setAttribute('dominant-baseline','central');
+      avatarText.setAttribute('font-size', AVATAR_SIZE * 0.55);
+      avatarText.textContent = av.char;
+      avatarGroup.appendChild(avatarText);
+    }
+
+    avatarGroup.addEventListener('pointerdown', e=>{ e.stopPropagation(); openAvatarModal(key); });
+    group.appendChild(avatarGroup);
+
+    svg.appendChild(group);
+    els[key] = { group, path, points, avatarRing, avatarImg, avatarText, avatarClipCircle };
+    redrawTicker(key);
+  });
+
+  attachDrag();
+}
+
+function redrawTicker(key){
+  const t = tickers[key];
+  const e = els[key];
+  const pts = t.data.map((v,i)=> `${xPos(i)},${yPos(v)}`).join(' ');
+  e.path.setAttribute('points', pts);
+  t.data.forEach((v,i)=>{
+    e.points[i].setAttribute('cx', xPos(i));
+    e.points[i].setAttribute('cy', yPos(v));
+    const worm = els['__worm_' + i];
+    if(worm && key === 'TRIS'){
+      worm.setAttribute('x', xPos(i));
+      worm.setAttribute('y', yPos(v) - 12);
+    }
+  });
+
+  const lastIdx = t.data.length - 1;
+  const ax = xPos(lastIdx) + AVATAR_SIZE * 0.75;
+  const ay = yPos(t.data[lastIdx]);
+  e.avatarRing.setAttribute('cx', ax); e.avatarRing.setAttribute('cy', ay);
+  if(e.avatarImg){
+    e.avatarImg.setAttribute('x', ax - AVATAR_SIZE/2);
+    e.avatarImg.setAttribute('y', ay - AVATAR_SIZE/2);
+    e.avatarClipCircle.setAttribute('cx', ax); e.avatarClipCircle.setAttribute('cy', ay);
+  }
+  if(e.avatarText){
+    e.avatarText.setAttribute('x', ax); e.avatarText.setAttribute('y', ay + 1);
+  }
+}
+
+/* ================= milestone tooltip ================= */
+function monthKeyFromDateStr(dateStr){
+  const [y,m] = dateStr.split('-').map(Number);
+  return `${y}-${String(m).padStart(2,'0')}`;
+}
+function formatMilestoneDate(dateStr){
+  const [y,m,d] = dateStr.split('-').map(Number);
+  return `${MONTH_NAMES[m-1]} ${d}, ${y}`;
+}
+function showMilestoneTooltip(m, anchorEl){
+  hoverTip.innerHTML = `<div class="ht-title">⭐ ${formatMilestoneDate(m.date)}</div><div class="ht-desc">${m.label}</div>`;
+  positionTooltipNear(anchorEl);
+}
+
+/* ================= avatar modal ================= */
+function openAvatarModal(key){
+  const t = tickers[key];
+  const av = AVATARS[key];
+  const lastIdx = t.data.length - 1;
+  const note = t.notes[lastIdx] || 'No note for this month yet.';
+  document.getElementById('avatar-modal-name').textContent = `${key} — ${t.name}`;
+  document.getElementById('avatar-modal-note').textContent =
+    `${labelForKey(monthKeys[lastIdx])} · ${t.data[lastIdx].toFixed(1)} — ${note}`;
+  const photoEl = document.getElementById('avatar-modal-photo');
+  photoEl.innerHTML = av.type === 'image'
+    ? `<img src="${av.src}" alt="${key}">`
+    : `<div class="avatar-modal-emoji">${av.char}</div>`;
+  document.getElementById('avatar-modal-bg').classList.add('active');
+}
+document.getElementById('avatar-modal-close').addEventListener('click', ()=>
+  document.getElementById('avatar-modal-bg').classList.remove('active'));
+document.getElementById('avatar-modal-bg').addEventListener('click', e=>{
+  if(e.target.id === 'avatar-modal-bg') e.currentTarget.classList.remove('active');
+});
+document.getElementById('worm-modal-close').addEventListener('click', ()=>
+  document.getElementById('worm-modal-bg').classList.remove('active'));
+document.getElementById('worm-modal-bg').addEventListener('click', e=>{
+  if(e.target.id === 'worm-modal-bg') e.currentTarget.classList.remove('active');
+});
+
+/* ================= hover tooltip ================= */
+const hoverTip = document.getElementById('hover-tooltip');
+function positionTooltipNear(anchorEl){
+  const rect = anchorEl.getBoundingClientRect();
+  const tipWidth = 220;
+  let left = Math.max(8, Math.min(window.innerWidth - tipWidth - 16, rect.left - tipWidth/2 + rect.width/2));
+  let top = rect.top - 64;
+  if(top < 8) top = rect.bottom + 10;
+  hoverTip.style.left = left + 'px';
+  hoverTip.style.top = top + 'px';
+  hoverTip.style.display = 'block';
+}
+function showHoverTooltip(key, i, anchorEl){
+  const t = tickers[key];
+  const val = t.data[i];
+  const note = t.notes[i];
+  hoverTip.innerHTML = `<div class="ht-title" style="color:${t.hex}">${key} · ${labelForKey(monthKeys[i])} · ${val.toFixed(1)}</div>` +
+    (note ? `<div class="ht-desc">${note}</div>` : '');
+  positionTooltipNear(anchorEl);
+}
+function hideHoverTooltip(){ hoverTip.style.display = 'none'; }
+document.addEventListener('pointerdown', e=>{
+  if(!(e.target.classList && (e.target.classList.contains('pt') || e.target.classList.contains('milestone-marker')))) hideHoverTooltip();
+});
+
+/* ================= drag ================= */
+function attachDrag(){
+  Object.keys(els).forEach(key=>{
+    if(!els[key].points) return;
+    els[key].points.forEach((circle, i)=>{
+      circle.addEventListener('pointerdown', e=>{
+        hideHoverTooltip();
+        circle.setPointerCapture(e.pointerId);
+        const startX = e.clientX, startY = e.clientY;
+        const startVal = tickers[key].data[i];
+        let moved = false;
+        const move = ev=>{
+          if(!moved && Math.hypot(ev.clientX - startX, ev.clientY - startY) > 4) moved = true;
+          if(!moved) return; // ignore tiny jitter so a tap doesn't nudge the value
+          const pt = svg.createSVGPoint();
+          pt.x = ev.clientX; pt.y = ev.clientY;
+          const loc = pt.matrixTransform(svg.getScreenCTM().inverse());
+          tickers[key].data[i] = valueFromY(loc.y);
+          redrawTicker(key);
+          updateLegend();
+        };
+        const up = ev=>{
+          circle.releasePointerCapture(e.pointerId);
+          circle.removeEventListener('pointermove', move);
+          circle.removeEventListener('pointerup', up);
+          if(moved){
+            saveState();
+            if(key === 'TRIS' && tickers.TRIS.data[i] > startVal) checkTrisAllTimeHigh();
+          } else {
+            showHoverTooltip(key, i, circle);
+          }
+        };
+        circle.addEventListener('pointermove', move);
+        circle.addEventListener('pointerup', up);
+      });
+      circle.addEventListener('dblclick', ()=>{
+        if(key === 'TRIS' && monthKeys[i] === WORM_EGG_MONTH){
+          revealWormEgg();
+          buildChart();
+          showWormPopup();
+        } else {
+          openNoteEditor(key, i, circle);
+        }
+      });
+    });
+  });
+}
+
+/* ================= note editor ================= */
+const editor = document.getElementById('note-editor');
+const neHead = document.getElementById('ne-head');
+const neText = document.getElementById('ne-text');
+let editing = null;
+
+function openNoteEditor(key, i, anchorEl){
+  editing = {key, i};
+  neHead.textContent = `${key} · ${labelForKey(monthKeys[i])}`;
+  neText.value = tickers[key].notes[i] || '';
+  const rect = anchorEl.getBoundingClientRect();
+  const ew = 240;
+  let left = Math.max(10, Math.min(window.innerWidth - ew - 10, rect.left - ew/2 + rect.width/2));
+  let top = rect.top + 18;
+  if(top + 150 > window.innerHeight) top = rect.top - 160;
+  editor.style.left = left + 'px';
+  editor.style.top = top + 'px';
+  editor.style.display = 'block';
+  neText.focus();
+}
+function closeEditor(){ editor.style.display = 'none'; editing = null; }
+document.getElementById('ne-cancel').addEventListener('click', closeEditor);
+document.getElementById('ne-save').addEventListener('click', ()=>{
+  if(!editing) return;
+  const val = neText.value.trim();
+  if(val) tickers[editing.key].notes[editing.i] = val;
+  else delete tickers[editing.key].notes[editing.i];
+  buildChart(); saveState(); closeEditor();
+});
+document.getElementById('ne-delete').addEventListener('click', ()=>{
+  if(!editing) return;
+  delete tickers[editing.key].notes[editing.i];
+  buildChart(); saveState(); closeEditor();
+});
+document.addEventListener('mousedown', e=>{
+  if(editing && !editor.contains(e.target) && e.target.tagName !== 'text') closeEditor();
+});
+
+/* ================= legend ================= */
+const legendEl = document.getElementById('legend');
+function buildLegend(){
+  legendEl.innerHTML = '';
+  order.forEach(key=>{
+    const card = document.createElement('div');
+    card.className = 'leg-card' + (visible[key] ? '' : ' off');
+    card.innerHTML = `
+      <div class="leg-top"><span class="dot" style="background:${tickers[key].hex}"></span><span class="leg-id">${key}</span></div>
+      <div class="leg-name">${tickers[key].name}</div>
+      <div class="leg-val" id="val-${key}"></div>
+      <div class="leg-delta" id="delta-${key}"></div>
+      ${key === 'TRIS' ? '<span class="buy-badge">🟢 STRONG BUY</span>' : ''}
+    `;
+    card.addEventListener('click', ()=>{
+      visible[key] = !visible[key];
+      card.classList.toggle('off', !visible[key]);
+      if(els[key]) els[key].group.setAttribute('opacity', visible[key] ? '1' : '0.08');
+    });
+    legendEl.appendChild(card);
+  });
+  updateLegend();
+}
+function updateLegend(){
+  order.forEach(key=>{
+    const data = tickers[key].data;
+    const last = data[data.length-1], first = data[0];
+    const delta = last - first;
+    document.getElementById(`val-${key}`).textContent = last.toFixed(1);
+    const dEl = document.getElementById(`delta-${key}`);
+    const sign = delta > 0.05 ? '▲' : delta < -0.05 ? '▼' : '—';
+    const cls = delta > 0.05 ? 'delta-up' : delta < -0.05 ? 'delta-down' : 'delta-flat';
+    dEl.className = 'leg-delta ' + cls;
+    dEl.textContent = `${sign} ${Math.abs(delta).toFixed(1)} since ${labelForKey(monthKeys[0])}`;
+  });
+}
+
+/* ================= ticker tape ================= */
+function paintTape(){
+  const items = order.map(key=>{
+    const d = tickers[key].data;
+    const delta = d[d.length-1] - d[0];
+    return `${key} ${delta>=0?'▲':'▼'} ${Math.abs(delta).toFixed(1)} since ${labelForKey(monthKeys[0])}`;
+  });
+  items.push(`MLDODAQ · tracking ${monthKeys.length} months · owner has full editing rights`);
+  const html = items.map(t=>`<span>${t}</span>`).join('');
+  document.getElementById('tape').innerHTML = html + html;
+}
+
+/* ================= responsive resize ================= */
+let resizeTimer = null;
+window.addEventListener('resize', ()=>{
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(buildChart, 120);
+});
+
+/* ================= sound: cha-ching + toggle ================= */
+let soundOn = (()=>{ try{ return localStorage.getItem('mldodaq_sound') !== 'off'; }catch(e){ return true; } })();
+const soundToggleBtn = document.getElementById('sound-toggle');
+function updateSoundBtn(){ soundToggleBtn.textContent = soundOn ? '🔊 Sound' : '🔇 Muted'; }
+soundToggleBtn.addEventListener('click', ()=>{
+  soundOn = !soundOn;
+  try{ localStorage.setItem('mldodaq_sound', soundOn ? 'on' : 'off'); }catch(e){}
+  updateSoundBtn();
+});
+updateSoundBtn();
+
+let audioCtx = null;
+function playChaChing(){
+  if(!soundOn) return;
+  try{
+    if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const now = audioCtx.currentTime;
+    [[880, now, 0.09], [1318.5, now + 0.08, 0.16]].forEach(([freq, start, dur])=>{
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.25, start + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(start); osc.stop(start + dur + 0.02);
+    });
+  }catch(e){ /* audio unavailable, ignore */ }
+}
+
+/* ================= all-time-high celebration ================= */
+function triggerConfetti(){
+  const colors = ['#00e0a0','#1fdb7a','#4da3ff','#ff7847','#22d3c5'];
+  const container = document.createElement('div');
+  container.className = 'confetti-container';
+  document.body.appendChild(container);
+  for(let i = 0; i < 60; i++){
+    const p = document.createElement('div');
+    p.className = 'confetti-piece';
+    p.style.left = Math.random() * 100 + 'vw';
+    p.style.background = colors[Math.floor(Math.random() * colors.length)];
+    p.style.animationDelay = (Math.random() * 0.5) + 's';
+    p.style.animationDuration = (2.5 + Math.random() * 1.5) + 's';
+    container.appendChild(p);
+  }
+  setTimeout(()=> container.remove(), 4200);
+}
+function showAthBanner(){
+  const el = document.getElementById('ath-banner');
+  el.textContent = '🎉 TRIS just hit an all-time high!';
+  el.classList.add('show');
+  setTimeout(()=> el.classList.remove('show'), 3500);
+}
+function checkTrisAllTimeHigh(){
+  const data = tickers.TRIS.data;
+  const last = data[data.length - 1];
+  const maxSoFar = Math.max(...data);
+  if(last < maxSoFar || last <= 0) return;
+  const key = 'mldodaq_tris_ath_celebrated';
+  let celebrated = null;
+  try{ celebrated = localStorage.getItem(key); }catch(e){}
+  if(String(last) === celebrated) return;
+  triggerConfetti();
+  playChaChing();
+  showAthBanner();
+  try{ localStorage.setItem(key, String(last)); }catch(e){}
+}
+
+/* ================= anniversary countdown ================= */
+function renderCountdown(){
+  const [sy, sm, sd] = RELATIONSHIP_START.split('-').map(Number);
+  const now = new Date();
+  let next = new Date(now.getFullYear(), sm - 1, sd);
+  if(next <= now) next = new Date(now.getFullYear() + 1, sm - 1, sd);
+  const days = Math.ceil((next - now) / (1000 * 60 * 60 * 24));
+  const yearNumber = next.getFullYear() - sy;
+  const el = document.getElementById('countdown-badge');
+  el.innerHTML = `💍 <b>${days}</b> day${days === 1 ? '' : 's'} until your ${yearNumber}${ordinalSuffix(yearNumber)} anniversary`;
+}
+function ordinalSuffix(n){
+  const s = ['th','st','nd','rd'], v = n % 100;
+  return s[(v - 20) % 10] || s[v] || s[0];
+}
+
+/* ================= reset ================= */
+document.getElementById('reset-btn').addEventListener('click', ()=>{
+  if(!confirm('This clears every moment, headline, and drag saved on this device and starts fresh. Continue?')) return;
+  try{ localStorage.removeItem(STORAGE_KEY); }catch(e){}
+  location.reload();
+});
+
+/* ================= Add a Moment ================= */
+const amTicker = document.getElementById('am-ticker');
+const amMonth = document.getElementById('am-month');
+const amDesc = document.getElementById('am-desc');
+const amImpact = document.getElementById('am-impact');
+const amImpactVal = document.getElementById('am-impact-val');
+
+order.forEach(key=>{
+  const opt = document.createElement('option');
+  opt.value = key; opt.textContent = `${key} — ${tickers[key].name}`;
+  amTicker.appendChild(opt);
+});
+monthKeys.forEach((key,i)=>{
+  const opt = document.createElement('option');
+  opt.value = i; opt.textContent = labelForKey(key);
+  amMonth.appendChild(opt);
+});
+amMonth.value = monthKeys.length - 1;
+
+amImpact.addEventListener('input', ()=>{
+  amImpactVal.textContent = amImpact.value;
+  amImpactVal.style.color = amImpact.value > 0 ? '#1fdb7a' : amImpact.value < 0 ? '#ff4d5e' : 'var(--muted)';
+});
+amImpactVal.style.color = '#ff4d5e';
+
+document.getElementById('am-submit').addEventListener('click', ()=>{
+  const key = amTicker.value;
+  const idx = Number(amMonth.value);
+  const desc = amDesc.value.trim();
+  const impact = Number(amImpact.value);
+  if(!desc){ amDesc.focus(); return; }
+
+  tickers[key].data[idx] = clampValue(tickers[key].data[idx] + impact);
+  tickers[key].notes[idx] = tickers[key].notes[idx] ? `${tickers[key].notes[idx]} · ${desc}` : desc;
+
+  pushFeed({ ticker:key, type:'moment', text:desc, impact, monthKey: monthKeys[idx] });
+  buildChart();
+  updateLegend();
+  paintTape();
+  saveState();
+  if(key === 'TRIS') checkTrisAllTimeHigh();
+  amDesc.value = '';
+});
+
+/* ================= Newsroom (manual / test tools) ================= */
+function runNewsCycleForTicker(key){
+  const idx = monthKeys.length - 1;
+  const salt = String(Math.random());
+  const { impact: baseImpact, text } = computeIndexMove(key, monthKeys[idx], salt);
+  const jitter = Math.round((Math.random()*6 - 3) * 10) / 10;
+  const impact = Math.round((baseImpact + jitter) * 10) / 10;
+  tickers[key].data[idx] = clampValue(tickers[key].data[idx] + impact);
+  pushFeed({ ticker:key, type:'news', text, impact, monthKey: monthKeys[idx] });
+  redrawTicker(key);
+}
+function runFullSweep(){
+  celebOrder.forEach(runNewsCycleForTicker);
+  updateLegend();
+  paintTape();
+  saveState();
+}
+document.getElementById('news-run').addEventListener('click', runFullSweep);
+
+let newsTimer = null;
+document.getElementById('news-auto').addEventListener('change', e=>{
+  if(e.target.checked){ newsTimer = setInterval(runFullSweep, 18000); }
+  else{ clearInterval(newsTimer); }
+});
+
+/* ================= init render ================= */
+buildChart();
+buildLegend();
+paintTape();
+renderFeed();
+renderCountdown();
+checkTrisAllTimeHigh();
+</script>
+</body>
+</html>
